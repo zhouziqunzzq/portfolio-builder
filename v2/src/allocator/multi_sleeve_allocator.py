@@ -397,7 +397,10 @@ class MultiSleeveAllocator:
         the regime engine or trend filter wants state update (which may also
         trigger a rebalance).
         """
-        # If any enabled sleeve requires rebalance, we rebalance
+        # Gated sleeves preserve their last rebalance time, so their calendar
+        # alone cannot trigger a plan. Regime refresh remains independent below.
+        regime_context = self.state.last_regime_context
+        primary_regime = regime_context[0] if regime_context is not None else None
         for name in self.enabled_sleeves:
             if name == "cash":
                 continue
@@ -408,6 +411,10 @@ class MultiSleeveAllocator:
                     name,
                 )
                 continue
+            is_regime_gated = getattr(sleeve, "is_regime_gated", None)
+            if primary_regime is not None and is_regime_gated is not None:
+                if is_regime_gated(primary_regime):
+                    continue
             if sleeve.should_rebalance(now):
                 self.log.debug("Sleeve '%s' requires rebalance at %s.", name, now)
                 return True

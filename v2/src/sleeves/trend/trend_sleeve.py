@@ -176,6 +176,12 @@ class TrendSleeve(BaseSleeve):
     # Public API
     # ------------------------------------------------------------------
 
+    def is_regime_gated(self, regime: str) -> bool:
+        """Whether this regime disables Trend without advancing its sleeve state."""
+        return self.config.use_regime_gating and regime.lower() in {
+            label.lower() for label in self.config.gated_off_regimes
+        }
+
     def generate_target_weights_for_date(
         self,
         as_of: datetime | str,
@@ -200,19 +206,10 @@ class TrendSleeve(BaseSleeve):
         start_for_signals = pd.to_datetime(start_for_signals)
 
         cfg = self.config
-        regime_key = (regime or "").lower()
-
-        # ---------- Regime-based gating ----------
-        if cfg.use_regime_gating:
-            gated_off = {r.lower() for r in cfg.gated_off_regimes}
-            if regime_key in gated_off:
-                # Sleeve is turned completely OFF in these regimes.
-                # We *don't* update smoothing state here; next active call
-                # will treat it as a fresh start or a long gap.
-                self.log.info(
-                    "Regime %s is gated off; skipping weights generation.", regime_key
-                )
-                return {}
+        if self.is_regime_gated(regime or ""):
+            # Preserve smoothing state while Trend is inactive.
+            self.log.info("Regime %s is gated off; skipping weights generation.", regime.lower())
+            return {}
 
         # ---------- Rebalance timing check ----------
         # Note: We need this because the global scheduler may call this function
