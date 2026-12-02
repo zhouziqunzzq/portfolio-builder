@@ -219,6 +219,8 @@ class SidewaysBaseSleeve(BaseSleeve):
     def should_rebalance(
         self,
         now: datetime | str,
+        *,
+        regime: str | None = None,
     ) -> bool:
         if self.state.last_weights is None:
             # Never rebalanced before -> must rebalance

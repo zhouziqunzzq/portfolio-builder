@@ -411,11 +411,7 @@ class MultiSleeveAllocator:
                     name,
                 )
                 continue
-            is_regime_gated = getattr(sleeve, "is_regime_gated", None)
-            if primary_regime is not None and is_regime_gated is not None:
-                if is_regime_gated(primary_regime):
-                    continue
-            if sleeve.should_rebalance(now):
+            if sleeve.should_rebalance(now, regime=primary_regime):
                 self.log.debug("Sleeve '%s' requires rebalance at %s.", name, now)
                 return True
 
