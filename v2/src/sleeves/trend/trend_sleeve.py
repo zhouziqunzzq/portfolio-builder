@@ -176,11 +176,11 @@ class TrendSleeve(BaseSleeve):
     # Public API
     # ------------------------------------------------------------------
 
-    def is_regime_gated(self, regime: str) -> bool:
+    def is_regime_gated(self, regime: str | None) -> bool:
         """Whether this regime disables Trend without advancing its sleeve state."""
-        return self.config.use_regime_gating and regime.lower() in {
-            label.lower() for label in self.config.gated_off_regimes
-        }
+        if regime is None or not self.config.use_regime_gating:
+            return False
+        return regime.lower() in {label.lower() for label in self.config.gated_off_regimes}
 
     def generate_target_weights_for_date(
         self,
@@ -206,21 +206,21 @@ class TrendSleeve(BaseSleeve):
         start_for_signals = pd.to_datetime(start_for_signals)
 
         cfg = self.config
-        if self.is_regime_gated(regime or ""):
+        if self.is_regime_gated(regime):
             # Preserve smoothing state while Trend is inactive.
             self.log.info("Regime %s is gated off; skipping weights generation.", regime.lower())
             return {}
 
-        # ---------- Rebalance timing check ----------
-        # Note: We need this because the global scheduler may call this function
-        # more frequently than the sleeve's intended rebalance frequency.
-        # If it's not time to rebalance yet, we return the last weights.
-        if not self.should_rebalance(
-            rebalance_ctx.rebalance_ts if rebalance_ctx else as_of
-        ):
+        reb_ts = pd.to_datetime(
+            rebalance_ctx.rebalance_ts if rebalance_ctx is not None else as_of
+        )
+
+        # The regime gate already ran above, so check only the calendar here.
+        # If the allocator called before Trend is due, reuse the cached weights.
+        if not self.should_rebalance(reb_ts):
             self.log.info(
                 "Skipping rebalance at %s; last rebalance at %s",
-                rebalance_ctx.rebalance_ts.date(),
+                reb_ts.date(),
                 (
                     self.state.last_rebalance_ts.date()
                     if self.state.last_rebalance_ts is not None
@@ -231,7 +231,7 @@ class TrendSleeve(BaseSleeve):
         # Otherwise, proceed to compute new weights
         self.log.info(
             "Rebalancing at %s using data as of %s; last rebalance at %s",
-            rebalance_ctx.rebalance_ts.date(),
+            reb_ts.date(),
             as_of.date(),
             (
                 self.state.last_rebalance_ts.date()
@@ -353,13 +353,17 @@ class TrendSleeve(BaseSleeve):
         stock_weights = {t: w / total for t, w in stock_weights.items()}
 
         # Don't forget to update state for a successful rebalance
-        reb_ts = rebalance_ctx.rebalance_ts if rebalance_ctx is not None else as_of
-        self.state.last_rebalance_ts = pd.Timestamp(reb_ts)
+        self.state.last_rebalance_ts = reb_ts
         self.state.last_stock_weights = stock_weights
 
         return stock_weights
 
-    def should_rebalance(self, now: datetime | str) -> bool:
+    def should_rebalance(
+        self, now: datetime | str, *, regime: str | None = None
+    ) -> bool:
+        if self.is_regime_gated(regime):
+            return False
+
         if self.state.last_stock_weights is None:
             # Never rebalanced before; must rebalance now
             return True

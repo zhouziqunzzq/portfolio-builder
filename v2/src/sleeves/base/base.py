@@ -89,12 +89,15 @@ class BaseSleeve(ABC):
     def should_rebalance(
         self,
         now: datetime | str,
+        *,
+        regime: str | None = None,
     ) -> bool:
         """
         Determine whether the sleeve should rebalance at the given datetime.
 
         Args:
             now: The current datetime to evaluate.
+            regime: The primary regime label. None requests a calendar-only check.
 
         Returns:
             A boolean indicating whether to rebalance.

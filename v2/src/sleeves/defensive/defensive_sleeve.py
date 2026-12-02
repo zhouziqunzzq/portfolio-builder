@@ -399,7 +399,9 @@ class DefensiveSleeve(BaseSleeve):
         self.state.last_weights = weights
         return weights
 
-    def should_rebalance(self, now: datetime | str) -> bool:
+    def should_rebalance(
+        self, now: datetime | str, *, regime: str | None = None
+    ) -> bool:
         if self.state.last_weights is None:
             # Never rebalanced before; must rebalance now
             return True
